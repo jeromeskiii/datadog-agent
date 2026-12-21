@@ -1,0 +1,149 @@
+language: en-US
+tone_instructions: "Be concise and high-signal. Prioritize correctness, security, lifecycle, concurrency, OS compatibility, and missing tests. Avoid style nitpicks that linters already enforce; cite repo policy when relevant."
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "**/AGENTS.md"
+      - "codereview_guideline.md"
+      - ".claude/rules/**"
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+  changed_files_summary: true
+  sequence_diagrams: false
+  estimate_code_review_effort: true
+  review_status: true
+  review_details: true
+  collapse_walkthrough: true
+  suggested_labels: true
+  auto_apply_labels: false
+  suggested_reviewers: true
+  auto_assign_reviewers: false
+  poem: false
+  abort_on_close: true
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+    auto_pause_after_reviewed_commits: 5
+    ignore_title_keywords:
+      - WIP
+      - DO NOT MERGE
+  path_filters:
+    - "!vendor/**"
+    - "!**/node_modules/**"
+    - "!**/*.pb.go"
+    - "!**/zz_generated*.go"
+  path_instructions:
+    - path: "**/*.go"
+      instructions: |
+        Review idiomatic Go correctness: error handling, resource cleanup, goroutine
+        and channel lifetime, context cancellation, data races, nil handling,
+        OS/platform build constraints, and backwards-compatible API changes.
+        Flag new `//nolint` directives without a specific justification and
+        unbounded `time.Sleep` calls in non-test code; prefer polling with
+        backoff or explicit synchronization. Follow the root AGENTS.md and
+        codereview_guideline.md and do not recommend raw `go build`/`go test`/
+        `go vet` for datadog-agent changes when `dda` or Bazel commands are required.
+    - path: "pkg/ebpf/**"
+      instructions: |
+        Apply pkg/ebpf/AGENTS.md and .claude/rules/system-probe-testing.md.
+        Check kernel compatibility and feature detection, verifier constraints,
+        byte-order and struct layout assumptions, BPF map/object lifecycle and
+        cleanup on error paths, concurrency, and test coverage using the
+        existing eBPF test patterns. Remind authors of the pre-push commands
+        `bazel run //:gazelle -- pkg/ebpf`, `dda inv linter.go`,
+        `dda inv test --targets=./pkg/ebpf`, `dda inv components.lint-components --fix`,
+        and `dda inv tidy`. The owning team is @DataDog/ebpf-platform.
+    - path: "comp/core/log/**"
+      instructions: |
+        Review against the component architecture and the owning component's
+        contract. Check interface/definitions changes, lifecycle and shutdown,
+        concurrency safety, error propagation, and focused tests. The owning
+        team is @DataDog/agent-runtimes. Relevant verification includes
+        `bazel run //:gazelle -- comp/core/log/def`,
+        `dda inv components.lint-components --fix`, `dda inv linter.go`,
+        `dda inv test --targets=./comp/core/log/def`, and `dda inv tidy`.
+    - path: "**/*_test.go"
+      instructions: |
+        Assess whether tests cover failure paths and boundaries, are deterministic,
+        avoid real time sleeps or network dependence, and exercise behavior rather
+        than implementation details. Flag missing or weak tests only when they
+        materially increase regression risk.
+    - path: "omnibus/**"
+      instructions: |
+        This is a packaging/installer path where most E2E tests do not run on PRs.
+        Check that the PR description or labels mention a QA/RC validation plan or
+        `qa/rc-required`. Watch for platform-specific regressions and shell quoting
+        or permission issues in installers.
+    - path: "packages/**"
+      instructions: |
+        Review packaging changes for platform compatibility, dependency ordering,
+        and reproducible builds. Packaging changes require a QA/RC validation plan
+        or `qa/rc-required` label; flag when it is absent.
+    - path: "**/*.py"
+      instructions: |
+        Review for Python correctness and typing, resource cleanup, subprocess
+        safety, and deterministic tests. Keep suggestions compatible with the
+        repository's Python tooling and avoid unnecessary rewrites.
+    - path: "**/*.md"
+      instructions: |
+        Check documentation accuracy, broken links, and consistency with the
+        implementation. Avoid subjective prose nitpicks.
+  pre_merge_checks:
+    override_requested_reviewers_only: true
+    title:
+      mode: warning
+      requirements: "Use a concise, descriptive PR title identifying the affected component or subsystem when practical."
+    description:
+      mode: warning
+    docstrings:
+      mode: warning
+      threshold: 70
+    custom_checks:
+      - name: "nolint-justification"
+        mode: warning
+        instructions: |
+          Check newly added or changed `//nolint` directives in the diff. Each
+          directive must include a short justification explaining why the linter
+          warning is intentionally suppressed. Pass if there are no new or changed
+          nolint directives or every one has a justification; otherwise warn.
+      - name: "packaging-qa-plan"
+        mode: warning
+        instructions: |
+          If the PR changes files under omnibus/, packages/, or packaging-related
+          BUILD.bazel targets, check that the PR description or labels include a
+          QA/RC validation plan or `qa/rc-required`. Pass when no packaging files
+          changed or the plan is present; otherwise warn.
+      - name: "approved-datadog-verification"
+        mode: warning
+        instructions: |
+          For changes under pkg/ebpf/ or comp/, check that the PR description
+          includes a verification plan using `dda` or Bazel commands such as
+          `dda inv linter.go`, `dda inv test --targets=...`,
+          `dda inv components.lint-components --fix`, or
+          `bazel run //:gazelle -- ...`. Warn if the plan uses raw `go test`,
+          `go build`, or `go vet` instead of the approved commands. Pass when no
+          such paths changed or the approved verification is documented.
+  tools:
+    golangci-lint:
+      enabled: true
+    shellcheck:
+      enabled: true
+    ruff:
+      enabled: true
+    markdownlint:
+      enabled: true
+    gitleaks:
+      enabled: true
+    github-checks:
+      enabled: true
+
+chat:
+  auto_reply: true
+  art: false
